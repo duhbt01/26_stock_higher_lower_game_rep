@@ -23,7 +23,7 @@ CACHE_SECONDS = 10 * 60   # 같은 종목을 다시 조회하지 않고 캐시�
 # load_stock_prices가 돌려주는 상태 값
 STATUS_OK = "ok"                        # 정상 데이터
 STATUS_INVALID = "invalid"              # 응답은 왔지만 가격이 비었거나 부족함 → 그 판에서 종목 제외
-STATUS_NETWORK_ERROR = "network_error"  # 조회 중 오류 → 종목은 두고 다시 시도
+STATUS_NETWORK_ERROR = "network_error"  # 조회 중 오류 → 종목은 두고, 다시 뽑지 않고 바로 안내
 
 
 @st.cache_data(ttl=CACHE_SECONDS)
@@ -74,7 +74,8 @@ def load_stock_prices(ticker: str) -> tuple[str, dict | None]:
         history, market_times = fetch_price_history(ticker)
     except Exception as error:
         # 연결 실패가 대부분이지만, 없는 ticker(404)나 예상하지 못한 오류도 여기로 온다.
-        # 게임은 멈추지 않고 재시도하되, 실제 원인은 숨기지 않고 터미널 로그에 남긴다.
+        # yfinance가 내는 예외 종류가 여러 가지라 하나씩 고르면, 빠뜨린 종류가 나왔을 때 앱이 멈춘다.
+        # 그래서 모두 받아 안내 화면으로 보내되(app.py), 실제 원인은 숨기지 않고 터미널 로그에 남긴다.
         logger.warning("%s 조회 실패 (%s): %s", ticker, type(error).__name__, error)
         return STATUS_NETWORK_ERROR, None
 

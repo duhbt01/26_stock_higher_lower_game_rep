@@ -1,8 +1,13 @@
 # Install: pip install -r requirements.txt
-# Tested with these versions (2026-11-27). Older versions may lack features this app uses:
-#   streamlit: st.container(horizontal_alignment=...), width= options on elements
-#   yfinance:  yf.config.debug.hide_exceptions
+# Versions are pinned to the ones this app was tested with (2026-12-04),
+# so the deployed app behaves the same as on the developer's computer.
+#   streamlit: the CSS relies on "st-key-..." class names and on how Streamlit redraws the page
+#   yfinance:  only 1.8.x bug fixes are allowed, because Yahoo changes sometimes need a yfinance fix
+#   altair:    used directly for the charts (it also comes with streamlit, but we import it ourselves)
+# To upgrade: change a number, run the tests and check the screens, then deploy.
 # Keep this file ASCII-only: pip on Korean Windows may read it as cp949 and fail on Korean text.
-streamlit>=1.66
-yfinance>=1.8
-pandas>=3.1
+streamlit==1.66.1
+yfinance>=1.8.0,<1.9
+pandas==3.1.0
+numpy==2.4.6
+altair==6.3.0
