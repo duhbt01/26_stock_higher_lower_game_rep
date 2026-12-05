@@ -15,6 +15,11 @@ Pair = tuple[str, str]
 HIGHER = "higher"   # 오른쪽 종목이 왼쪽보다 더 크게 움직였다
 LOWER = "lower"     # 오른쪽 종목이 왼쪽보다 덜 움직였다
 
+# 한 라운드의 결과: 플레이어의 선택을 판정한 뒤 붙는 이름
+OUTCOME_CORRECT = "correct"   # 정답: 연승 +1
+OUTCOME_WRONG = "wrong"       # 오답: 이번 판 종료
+OUTCOME_DRAW = "draw"         # 무승부(두 값이 같음): 연승 유지
+
 # 게임 모드: 무엇의 크기를 비교할지
 MODE_RETURN = "return"           # 수익률 모드: 한 달 동안 오르내린 크기(절대 수익률)
 MODE_VOLATILITY = "volatility"   # 변동성 모드: 하루하루 출렁인 크기(일별 수익률의 표준편차)

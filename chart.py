@@ -11,6 +11,7 @@ import time
 import altair as alt
 import pandas as pd
 import streamlit as st
+from streamlit.delta_generator import DeltaGenerator   # st.empty() 같은 '화면 자리'의 자료형
 
 from game_logic import MODE_RETURN, calculate_daily_returns, calculate_return_path
 
@@ -22,6 +23,11 @@ RISE_COLOR = "#e03131"     # 상승 막대: 빨강(한국 증권 앱 관례)
 FALL_COLOR = "#1c7ed6"     # 하락 막대: 파랑
 FLAT_COLOR = "#868e96"     # 보합(전날과 같음) 막대: 회색(카드 글자 색 규칙과 같음)
 
+# 숨김 카드에 흐리게 보여줄 자리 표시용 곡선(%). 실제 종목 데이터가 아니다.
+# 숨긴 종목의 실제 데이터를 흐리게 그리면 대략의 방향이 힌트가 되므로, 모든 숨김 카드에 이 곡선을 쓴다.
+# 변동성 모드에서는 이 곡선의 날마다 차이를 가짜 막대로 쓴다.
+PLACEHOLDER_PATH_VALUES = [0, 2, 1, 4, 3, 6, 4, 2, 3, 1, -1, 0, -2, -1, 1, 3, 2, 4, 5, 3, 4]
+
 
 def get_direction(percent: float) -> str:
     """하루 변화율(%)의 방향을 '상승', '하락', '보합' 중 하나로 돌려준다. 막대 색을 정하는 데 쓴다."""
@@ -30,11 +36,6 @@ def get_direction(percent: float) -> str:
     if percent < 0:
         return "하락"
     return "보합"
-
-# 숨김 카드에 흐리게 보여줄 자리 표시용 곡선(%). 실제 종목 데이터가 아니다.
-# 숨긴 종목의 실제 데이터를 흐리게 그리면 대략의 방향이 힌트가 되므로, 모든 숨김 카드에 이 곡선을 쓴다.
-# 변동성 모드에서는 이 곡선의 날마다 차이를 가짜 막대로 쓴다.
-PLACEHOLDER_PATH_VALUES = [0, 2, 1, 4, 3, 6, 4, 2, 3, 1, -1, 0, -2, -1, 1, 3, 2, 4, 5, 3, 4]
 
 
 def to_percent_path(prices: pd.Series) -> pd.Series:
@@ -192,7 +193,7 @@ def show_placeholder_chart(key: str, game_mode: str) -> None:
 
 
 def draw_chart_gradually(
-    chart_slot, game_mode: str, prices: pd.Series, y_range: tuple[float, float], seconds: float,
+    chart_slot: DeltaGenerator, game_mode: str, prices: pd.Series, y_range: tuple[float, float], seconds: float,
 ) -> None:
     """차트 자리에 차트를 왼쪽부터 조금씩 그린다. seconds 동안 고르게 나눠 그리며, 이 함수가 그만큼 시간을 쓴다.
 

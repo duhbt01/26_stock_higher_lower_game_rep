@@ -12,7 +12,9 @@ import wave
 import numpy as np
 import pandas as pd
 
-from game_logic import MODE_RETURN, calculate_daily_returns, calculate_return_path
+from game_logic import (
+    MODE_RETURN, OUTCOME_CORRECT, OUTCOME_DRAW, OUTCOME_WRONG, calculate_daily_returns, calculate_return_path,
+)
 
 SAMPLE_RATE = 22050          # 1초에 소리 값을 몇 개 쓰는지 (클수록 정밀, 이 정도면 효과음에 충분)
 SOUND_SECONDS = 1.5          # 소리 길이(초). 결과 공개 전에 이만큼 듣는다(길면 지루하다는 의견으로 2.4 → 1.5).
@@ -25,9 +27,9 @@ VOLUME = 0.3                 # 최대 음량 대비 비율(0~1)
 
 # 결과 공개 때 알림음: 정답은 올라가는 두 음, 오답은 내려가는 두 음, 무승부는 같은 음 두 번(Hz)
 OUTCOME_NOTES = {
-    "correct": [523.25, 783.99],   # 도(C5) → 솔(G5)
-    "wrong": [311.13, 207.65],     # 미♭(E♭4) → 라♭(A♭3)
-    "draw": [392.0, 392.0],        # 솔(G4) 두 번
+    OUTCOME_CORRECT: [523.25, 783.99],   # 도(C5) → 솔(G5)
+    OUTCOME_WRONG: [311.13, 207.65],     # 미♭(E♭4) → 라♭(A♭3)
+    OUTCOME_DRAW: [392.0, 392.0],        # 솔(G4) 두 번
 }
 NOTE_SECONDS = 0.16          # 알림음 한 음의 길이(초)
 NOTE_FADE_SECONDS = 0.02     # 알림음은 짧아서 페이드도 짧게
@@ -134,5 +136,5 @@ def make_mode_sound(game_mode: str, close_prices: pd.Series) -> bytes:
 
 
 def make_outcome_sound(outcome: str) -> bytes:
-    """결과("correct"/"wrong"/"draw") 알림음 WAV 바이트를 만든다."""
+    """결과(OUTCOME_CORRECT / OUTCOME_WRONG / OUTCOME_DRAW) 알림음 WAV 바이트를 만든다."""
     return wave_to_wav_bytes(make_outcome_wave(outcome))

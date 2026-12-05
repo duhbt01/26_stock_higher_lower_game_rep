@@ -6,17 +6,21 @@
 """
 
 import base64
+from collections.abc import Callable
 from pathlib import Path
 
 import pandas as pd
 import streamlit as st
+from streamlit.delta_generator import DeltaGenerator   # st.empty() 같은 '화면 자리'의 자료형
 
 import chart
-from game_logic import GAME_MODES, HIGHER, LOWER, MODE_RETURN, MODE_VOLATILITY
+from game_logic import (
+    GAME_MODES, HIGHER, LOWER, MODE_RETURN, MODE_VOLATILITY, OUTCOME_CORRECT, OUTCOME_DRAW, OUTCOME_WRONG,
+)
 from stock_universe import PRICE_FORMATS
 
 # 결과·선택 값을 화면에 보일 문구로 바꾸는 표
-OUTCOME_LABELS = {"correct": "정답", "wrong": "오답", "draw": "무승부"}
+OUTCOME_LABELS = {OUTCOME_CORRECT: "정답", OUTCOME_WRONG: "오답", OUTCOME_DRAW: "무승부"}
 CHOICE_LABELS = {HIGHER: "▲ Higher", LOWER: "▼ Lower"}
 
 # 게임 모드별 문구. title·summary: 모드 고르기 버튼의 제목과 짧은 설명,
@@ -39,9 +43,9 @@ MODE_TEXTS = {
 # 결과 아이콘: app.py가 있는 폴더 기준 images 폴더 (어느 위치에서 실행해도 찾을 수 있게)
 IMAGES_DIR = Path(__file__).parent / "images"
 OUTCOME_ICONS = {
-    "correct": IMAGES_DIR / "check-icon.png",
-    "wrong": IMAGES_DIR / "cross.png",
-    "draw": IMAGES_DIR / "tie.png",
+    OUTCOME_CORRECT: IMAGES_DIR / "check-icon.png",
+    OUTCOME_WRONG: IMAGES_DIR / "cross.png",
+    OUTCOME_DRAW: IMAGES_DIR / "tie.png",
 }
 
 # 시작 화면 배너 사진. 원본(images/banner, 약 1.5MB)을 가로 1600px JPEG(약 60KB)로 줄인 것이다.
@@ -284,7 +288,7 @@ def show_stock_list_dialog(stocks: list[dict]) -> None:
 
 
 @st.dialog("모드를 고르세요", width="large")
-def show_mode_dialog(start_game, best_streaks: dict) -> None:
+def show_mode_dialog(start_game: Callable[[str], None], best_streaks: dict) -> None:
     """'게임 시작' 안내창. 모드마다 큰 버튼을 두고, 누르면 그 모드로 바로 게임을 시작한다.
 
     start_game: 고른 모드를 받아 새 판 준비를 표시하는 함수(app.py가 넘겨준다). 데이터는 안내창이 닫힌 뒤 불러온다.
@@ -328,7 +332,7 @@ def show_start_banner() -> None:
     st.markdown(banner_html, unsafe_allow_html=True)
 
 
-def show_start_screen(stocks: list[dict], start_game, best_streaks: dict) -> None:
+def show_start_screen(stocks: list[dict], start_game: Callable[[str], None], best_streaks: dict) -> None:
     """시작 화면을 그린다. '게임 시작'을 누르면 모드 고르기 안내창을 연다.
 
     stocks: '종목 목록' 안내창에 보여줄 후보 종목 목록
@@ -348,7 +352,7 @@ def show_start_screen(stocks: list[dict], start_game, best_streaks: dict) -> Non
             show_stock_list_dialog(stocks)
 
 
-def show_header(game_mode: str):
+def show_header(game_mode: str) -> tuple[DeltaGenerator, bool]:
     """윗줄에 연승 자리, 게임 모드에 맞는 질문, '처음으로' 버튼을 그린다.
 
     연승 숫자는 이 함수가 그리지 않고 자리(st.empty)만 만든다. 듣기 단계에서는 이번 라운드 결과를
@@ -367,7 +371,7 @@ def show_header(game_mode: str):
     return streak_slot, home_clicked
 
 
-def show_streak(streak_slot, streak: int, best_streak: int) -> None:
+def show_streak(streak_slot: DeltaGenerator, streak: int, best_streak: int) -> None:
     """윗줄의 연승 자리에 연승을 큰 글씨로, 그 옆에 이번 접속 최고 기록을 작게 쓴다.
 
     같은 자리에 다시 부르면 숫자가 바뀐다.
@@ -502,7 +506,7 @@ def show_middle_outcome(outcome: str, correct_choice: str | None) -> bool:
 
     오답이면 아이콘 아래에 '다시 하기' 버튼도 둔다. 버튼을 눌렀으면 True를 돌려준다.
     """
-    if outcome == "wrong":
+    if outcome == OUTCOME_WRONG:
         caption = f"정답: {CHOICE_LABELS[correct_choice]}"
     else:
         caption = OUTCOME_LABELS[outcome]
@@ -512,7 +516,7 @@ def show_middle_outcome(outcome: str, correct_choice: str | None) -> bool:
         with st.container(key=f"outcome_icon_{outcome}", horizontal_alignment="center"):   # CSS 등장 효과용 이름
             st.image(OUTCOME_ICONS[outcome], width=ICON_WIDTH)
         st.caption(caption, width="content")
-        if outcome == "wrong":
+        if outcome == OUTCOME_WRONG:
             return st.button("다시 하기", key="restart", type="primary", width="stretch")
         # 정답·무승부: 다음 종목 조회가 늦어져도 멈춘 화면으로 보이지 않게 안내한다.
         st.caption("곧 다음 라운드", width="content")   # 가운데 칸이 좁아 짧은 문구를 쓴다
@@ -547,7 +551,9 @@ def show_question(game_mode: str, left_stock: dict, left_result: dict | None, ri
     return choice
 
 
-def show_listening(game_mode: str, left_stock: dict, left_result: dict | None, right_stock: dict, chosen: str):
+def show_listening(
+    game_mode: str, left_stock: dict, left_result: dict | None, right_stock: dict, chosen: str,
+) -> DeltaGenerator:
     """듣기 화면을 그린다. 문제 화면과 같은 배치에서 가운데에 '듣는 중'이 뜬다.
 
     오른쪽 카드는 수익률을 아직 숨기고, 고른 버튼을 강조한 채(누를 수 없음) 차트 자리만 비워 둔다.
@@ -623,8 +629,9 @@ def show_footer() -> None:
     st.divider()
     st.caption(
         "이 게임은 교육용이며 투자 조언이 아닙니다. 가격은 yfinance(Yahoo Finance 데이터를 가져오는 "
-        "비공식 오픈소스 라이브러리)로 받은 조정 가격입니다. 장중에는 실시간이 아닌 지연 시세"
-        "(미국 약 15분, 한국 약 20분)이며, 부정확할 수 있습니다."
+        "비공식 오픈소스 라이브러리)로 받은 조정 가격입니다. 장중 가격은 실시간이 아닙니다. "
+        "Yahoo 시세 자체가 거래소에 따라 늦을 수 있고(예: 한국거래소 20분), 이 앱은 가격을 최대 10분 캐시하며 "
+        "한 판 동안 고정합니다. 부정확할 수 있습니다."
     )
     st.caption(
         "아이콘: Ampeross(Qetto 2 Icons), Hopstarter(Button Icons, CC BY-NC-ND 4.0), "

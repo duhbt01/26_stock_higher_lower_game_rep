@@ -7,11 +7,13 @@ import random
 import time
 
 import streamlit as st
+from streamlit.delta_generator import DeltaGenerator   # st.empty() 같은 '화면 자리'의 자료형
 
 import chart
 import ui
 from game_logic import (
-    GAME_MODES, MODE_RETURN, calculate_mode_value, calculate_period_return, judge_higher_lower, make_pair, pick_next_challenger,
+    GAME_MODES, MODE_RETURN, OUTCOME_CORRECT, OUTCOME_DRAW, OUTCOME_WRONG,
+    calculate_mode_value, calculate_period_return, judge_higher_lower, make_pair, pick_next_challenger,
 )
 from sound import SOUND_SECONDS, make_mode_sound, make_outcome_sound, make_silence
 from stock_data import STATUS_INVALID, STATUS_NETWORK_ERROR, STATUS_OK, load_stock_prices
@@ -201,15 +203,15 @@ def handle_choice(choice: str) -> None:
     best_before_round = get_best_streak()       # 듣는 동안에는 이 값을 보여준다(정답이 미리 드러나지 않게)
     correct_choice = judge_higher_lower(left_value, right_value)
     if correct_choice is None:
-        outcome = "draw"                         # 무승부: 연승 유지
+        outcome = OUTCOME_DRAW                   # 무승부: 연승 유지
     elif choice == correct_choice:
-        outcome = "correct"
+        outcome = OUTCOME_CORRECT
         st.session_state.streak += 1
         # 최고 기록은 연승이 오를 때마다 갱신한다. '처음으로'로 중간에 나가도 기록이 남는다.
         if st.session_state.streak > best_before_round:
             st.session_state.best_streaks[st.session_state.game_mode] = st.session_state.streak
     else:
-        outcome = "wrong"                        # 오답: 이번 판 종료
+        outcome = OUTCOME_WRONG                  # 오답: 이번 판 종료
 
     st.session_state.round_history.append({
         "round": len(st.session_state.round_history) + 1,
@@ -264,7 +266,7 @@ def render_question() -> None:
         st.rerun()
 
 
-def render_result(streak_slot) -> None:
+def render_result(streak_slot: DeltaGenerator) -> None:
     """방금 라운드의 결과와 두 종목의 수익률·차트를 공개한다.
 
     효과음이 켜져 있으면 먼저 오른쪽 카드를 숨긴 채 그 종목의 가격 흐름을 소리로 들려주고(듣기),
@@ -287,7 +289,7 @@ def render_result(streak_slot) -> None:
     if first_reveal_with_sound:
         # 연승은 선택 순간 이미 올라 있지만(handle_choice), 듣는 동안에는 오르기 전 값을 보여 긴장감을 지킨다.
         streak_before_round = st.session_state.streak
-        if record["outcome"] == "correct":
+        if record["outcome"] == OUTCOME_CORRECT:
             streak_before_round -= 1
         ui.show_streak(streak_slot, streak_before_round, record["best_before_round"])
 
@@ -312,7 +314,7 @@ def render_result(streak_slot) -> None:
     if first_reveal_with_sound:
         ui.play_sound(make_outcome_sound(record["outcome"]), key="audio_player_outcome")
 
-    if record["outcome"] == "wrong":
+    if record["outcome"] == OUTCOME_WRONG:
         ui.show_best_record(st.session_state.streak, st.session_state.best_at_game_start, get_best_streak())
         ui.show_round_summary(st.session_state.round_history, st.session_state.game_mode)
         if restart_clicked:
