@@ -19,6 +19,9 @@ yf.config.debug.hide_exceptions = False
 
 PERIOD = "1mo"            # 조회 기간: 최근 1개월
 CACHE_SECONDS = 10 * 60   # 같은 종목을 다시 조회하지 않고 캐시를 쓰는 시간: 10분 (새 판마다 최신 가격 반영)
+# 쓸 수 있는 데이터로 보는 최소 가격 개수. 수익률은 2개면 되지만, 변동성(하루 수익률의 표준편차)은
+# 하루 수익률이 2개 이상 필요해 가격이 3개 이상이어야 한다. 1개월 데이터는 보통 20개가 넘는다.
+MIN_PRICE_COUNT = 3
 
 # load_stock_prices가 돌려주는 상태 값
 STATUS_OK = "ok"                        # 정상 데이터
@@ -26,7 +29,8 @@ STATUS_INVALID = "invalid"              # 응답은 왔지만 가격이 비었�
 STATUS_NETWORK_ERROR = "network_error"  # 조회 중 오류 → 종목은 두고, 다시 뽑지 않고 바로 안내
 
 
-@st.cache_data(ttl=CACHE_SECONDS)
+# show_spinner=False: 캐시 함수가 띄우는 "Running ..." 문구를 끈다. 화면에는 app.py의 로딩 문구 하나만 보인다.
+@st.cache_data(ttl=CACHE_SECONDS, show_spinner=False)
 def fetch_price_history(ticker: str) -> tuple[pd.DataFrame, dict]:
     """ticker의 최근 1개월 조정 가격 데이터와 시세 시각 정보를 조회한다.
 
@@ -67,7 +71,7 @@ def load_stock_prices(ticker: str) -> tuple[str, dict | None]:
       - (STATUS_OK, {"prices", "last_trade_time", "is_intraday"}): 계산에 쓸 수 있는 정상 데이터
         prices: 날짜별 종가 Series / last_trade_time: 거래소 현지 시각의 마지막 체결 시각(없으면 None)
         is_intraday: 마지막 가격이 장중 가격인지
-      - (STATUS_INVALID, None): 가격이 비었거나 2개 미만, 또는 첫·마지막 가격이 0 이하
+      - (STATUS_INVALID, None): 가격이 MIN_PRICE_COUNT(3)개 미만, 또는 첫·마지막 가격이 0 이하
       - (STATUS_NETWORK_ERROR, None): 조회 중 예외 발생
     """
     try:
@@ -83,7 +87,7 @@ def load_stock_prices(ticker: str) -> tuple[str, dict | None]:
         return STATUS_INVALID, None
 
     close_prices = history["Close"].dropna()
-    if len(close_prices) < 2:
+    if len(close_prices) < MIN_PRICE_COUNT:
         return STATUS_INVALID, None
 
     # 수익률(마지막 / 첫 - 1)을 계산하려면 첫 가격과 마지막 가격이 모두 양수여야 한다.

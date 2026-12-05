@@ -1,4 +1,4 @@
-"""게임 규칙: 수익률 계산, 중복 없는 새 상대 뽑기, Higher/Lower 판정.
+"""게임 규칙: 수익률·변동성 계산, 중복 없는 새 상대 뽑기, Higher/Lower 판정.
 
 Streamlit 세션 상태나 화면에 의존하지 않는 순수 함수만 둔다.
 입력을 받아 결과를 돌려줄 뿐, 게임 상태를 직접 바꾸지 않는다(상태 변경은 app.py가 맡는다).
@@ -14,6 +14,11 @@ Pair = tuple[str, str]
 
 HIGHER = "higher"   # 오른쪽 종목이 왼쪽보다 더 크게 움직였다
 LOWER = "lower"     # 오른쪽 종목이 왼쪽보다 덜 움직였다
+
+# 게임 모드: 무엇의 크기를 비교할지
+MODE_RETURN = "return"           # 수익률 모드: 한 달 동안 오르내린 크기(절대 수익률)
+MODE_VOLATILITY = "volatility"   # 변동성 모드: 하루하루 출렁인 크기(일별 수익률의 표준편차)
+GAME_MODES = [MODE_RETURN, MODE_VOLATILITY]
 
 
 def calculate_period_return(close_prices: pd.Series) -> float:
@@ -33,11 +38,46 @@ def calculate_period_return(close_prices: pd.Series) -> float:
     return float(last_price / first_price - 1)
 
 
+def calculate_daily_returns(close_prices: pd.Series) -> pd.Series:
+    """날마다 전날 대비 변화율(하루 수익률)을 돌려준다. 첫날은 비교할 전날이 없어 빠진다.
+
+    예: 종가 [100, 110, 99] → [+0.10, -0.10] (날짜는 둘째 날부터)
+    변동성 계산, 변동성 모드의 막대 차트와 효과음에 쓴다.
+    """
+    return close_prices.pct_change().dropna()   # pct_change: 전날 대비 변화율
+
+
+def calculate_daily_volatility(close_prices: pd.Series) -> float:
+    """일별 변동성: 하루 수익률(전날 대비 변화율)들의 표준편차를 계산한다.
+
+    클수록 하루하루 크게 출렁였다는 뜻이다. 연 단위로 바꾸지 않고 하루 기준 그대로 쓴다.
+    예: 종가 [100, 110, 99] → 하루 수익률 [+10%, -10%] → 약 0.1414
+        종가 [100, 110, 121] → 하루 수익률 [+10%, +10%] → 0 (매일 똑같이 올라 출렁임이 없음)
+    표준편차를 구하려면 하루 수익률이 2개 이상, 즉 가격이 3개 이상 필요하다. 아니면 ValueError.
+    """
+    if len(close_prices) < 3:
+        raise ValueError("변동성을 계산하려면 가격이 3개 이상 필요합니다.")
+    return float(calculate_daily_returns(close_prices).std())
+
+
+def calculate_mode_value(mode: str, close_prices: pd.Series) -> float:
+    """게임 모드에 따라 비교할 값을 계산한다.
+
+    수익률 모드: 기간 수익률(부호 있음). 판정할 때 크기만 비교한다.
+    변동성 모드: 일별 변동성(항상 0 이상).
+    """
+    if mode == MODE_RETURN:
+        return calculate_period_return(close_prices)
+    if mode == MODE_VOLATILITY:
+        return calculate_daily_volatility(close_prices)
+    raise ValueError(f"알 수 없는 게임 모드: {mode}")
+
+
 def calculate_return_path(close_prices: pd.Series) -> pd.Series:
     """첫날을 0으로 두고, 날마다 첫날 대비 수익률이 얼마였는지 돌려준다.
 
     예: 종가 [100, 90, 122] → [0.0, -0.10, 0.22]
-    마지막 값이 calculate_period_return의 기간 수익률과 같다. 차트와 (후속) 파형 효과음에 쓴다.
+    마지막 값이 calculate_period_return의 기간 수익률과 같다. 수익률 모드의 차트와 파형 효과음에 쓴다.
     """
     if len(close_prices) == 0 or close_prices.iloc[0] <= 0:
         raise ValueError("첫 가격이 있어야 하고 0보다 커야 합니다.")
@@ -100,13 +140,14 @@ def pick_next_challenger(
     return challenger_ticker, is_new_cycle
 
 
-def judge_higher_lower(left_return: float, right_return: float) -> str | None:
-    """오른쪽 종목이 왼쪽보다 더 크게 움직였으면 HIGHER, 덜 움직였으면 LOWER를 돌려준다.
+def judge_higher_lower(left_value: float, right_value: float) -> str | None:
+    """오른쪽 종목의 값이 왼쪽보다 크면 HIGHER, 작으면 LOWER를 돌려준다.
 
-    반올림하지 않은 절대 수익률로 비교한다. 같으면 무승부로 보고 None을 돌려준다.
+    반올림하지 않은 값의 크기(절댓값)로 비교한다. 같으면 무승부로 보고 None을 돌려준다.
+    수익률은 부호와 상관없이 크기만 비교하고(-37%가 +22%보다 큼), 변동성은 항상 0 이상이라 그대로 비교된다.
     """
-    left_score = abs(left_return)
-    right_score = abs(right_return)
+    left_score = abs(left_value)
+    right_score = abs(right_value)
 
     if right_score > left_score:
         return HIGHER
